@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="700" viewBox="0 0 250 350">
+  <rect x="1.5" y="1.5" width="247" height="347" rx="14" fill="#ffffff" stroke="#7a7a7a" stroke-width="3"/>
+  
+    <g>
+      <text x="44" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="64" letter-spacing="-1" fill="#d40000">J</text>
+      <g transform="translate(202 42) scale(0.46)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    </g>
+  
+    <g transform="rotate(180 125 175)">
+      <text x="44" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="64" letter-spacing="-1" fill="#d40000">J</text>
+      <g transform="translate(202 42) scale(0.46)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    </g>
+  
+  
+    <rect x="44" y="82" width="162" height="186" rx="8" fill="#faf7ef" stroke="#d4a638" stroke-width="2.5"/>
+    <rect x="50" y="88" width="150" height="174" rx="5" fill="none" stroke="#1e3a6e" stroke-width="1.2" opacity="0.65"/>
+    <line x1="50" y1="175" x2="200" y2="175" stroke="#d4a638" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <g transform="translate(70 108) scale(0.26)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    <g transform="translate(180 242) rotate(180) scale(0.26)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    <g transform="translate(0, -4)">
+      <path d="M97,120 L153,120 L153,148 C153,164 125,176 125,176 C125,176 97,164 97,148 Z" fill="#1e3a6e" stroke="#d4a638" stroke-width="3"/>
+      <path d="M125,124 L145,145 L125,168 L105,145 Z" fill="#d4a638"/>
+    </g>
+    <g transform="rotate(180 125 175) translate(0, -4)">
+      <path d="M97,120 L153,120 L153,148 C153,164 125,176 125,176 C125,176 97,164 97,148 Z" fill="#1e3a6e" stroke="#d4a638" stroke-width="3"/>
+      <path d="M125,124 L145,145 L125,168 L105,145 Z" fill="#d4a638"/>
+    </g>
+    <text x="125" y="185" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="28" fill="#d40000" opacity="0.22">J</text>
+  
+</svg>

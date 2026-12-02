@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="700" viewBox="0 0 250 350">
+  <rect x="1.5" y="1.5" width="247" height="347" rx="14" fill="#ffffff" stroke="#7a7a7a" stroke-width="3"/>
+  
+    <g>
+      <text x="44" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="64" letter-spacing="-1" fill="#d40000">3</text>
+      <g transform="translate(202 42) scale(0.46)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    </g>
+  
+    <g transform="rotate(180 125 175)">
+      <text x="44" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="64" letter-spacing="-1" fill="#d40000">3</text>
+      <g transform="translate(202 42) scale(0.46)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+    </g>
+  
+  <g transform="translate(125 102) scale(0.36)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+<g transform="translate(125 175) scale(0.36)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+<g transform="translate(125 248) rotate(180) scale(0.36)" fill="#d40000">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g>
+</svg>

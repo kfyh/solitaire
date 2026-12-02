@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="700" viewBox="0 0 250 350">
+  <rect x="3" y="3" width="244" height="344" rx="14" fill="#000000" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.28" stroke-width="3"/>
+  <g opacity="0.22"><g transform="translate(125 175) scale(0.76)" fill="#ffffff">
+        <path d="M0,44 C-4,40 -44,14 -44,-12 C-44,-29 -31,-42 -16,-42 C-7,-42 0,-36 0,-28 C0,-36 7,-42 16,-42 C31,-42 44,-29 44,-12 C44,14 4,40 0,44 Z"/>
+      </g></g>
+</svg>

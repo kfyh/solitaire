@@ -1,0 +1,25 @@
+{
+  "name": "Classic Solitaire",
+  "short_name": "Solitaire",
+  "description": "Classic Klondike Solitaire (Draw 3) for tablet",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b5d2a",
+  "theme_color": "#0b5d2a",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
