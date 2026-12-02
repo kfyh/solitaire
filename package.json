@@ -8,12 +8,15 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "generate-assets": "node scripts/generate-assets.mjs"
+    "test": "vitest run",
+    "generate-assets": "node scripts/generate-assets.mjs",
+    "deploy": "npm run build && gh-pages -d dist"
   },
   "dependencies": {
     "pixi.js": "^8.16.0"
   },
   "devDependencies": {
+    "gh-pages": "^6.3.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "vitest": "^4.1.0"
