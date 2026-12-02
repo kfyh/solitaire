@@ -15,7 +15,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Use a stable Node.js version
+          node-version: '24' # Use a stable Node.js version
 
       - name: Configure Git identity
         run: |
