@@ -17,6 +17,11 @@ jobs:
         with:
           node-version: '20' # Use a stable Node.js version
 
+      - name: Configure Git identity
+        run: |
+          git config --global user.name 'Kevin Hew'
+          git config --global user.email 'kevinhew@gmail.com'
+
       - name: Install dependencies
         run: npm install
 
