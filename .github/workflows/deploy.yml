@@ -19,7 +19,7 @@ jobs:
 
       - name: Configure Git identity
         run: |
-          git config --global user.name 'Kevin Hew'
+          git config --global user.name 'kfyh'
           git config --global user.email 'kevinhew@gmail.com'
 
       - name: Install dependencies
