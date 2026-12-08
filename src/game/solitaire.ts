@@ -56,6 +56,219 @@ export function dealGame(rng: () => number = Math.random): GameState {
   };
 }
 
+export type SolutionMove =
+  | { type: 'draw' }
+  | { type: 'move'; from: PileLocation; to: PileLocation };
+
+export interface AutoCompleteMove {
+  card: Card;
+  from: { type: 'tableau'; index: number };
+  to: { type: 'foundation'; index: number };
+}
+
+/**
+ * Generates a guaranteed-winnable Klondike deal for the given `drawCount` (1 or 3)
+ * by reverse-playing from the 4 completed foundations, and returns both the initial
+ * state and a valid forward solution sequence.
+ */
+export function dealWinnableGameWithSolution(
+  drawCount: 1 | 3 = 3,
+  rng: () => number = Math.random
+): { state: GameState; solution: SolutionMove[] } {
+  const foundations: GameState['foundations'] = [[], [], [], []];
+  for (let f = 0; f < 4; f++) {
+    const suit = SUITS[f];
+    for (let rank = 1; rank <= 13; rank++) {
+      foundations[f].push({
+        id: `${suit}_${rank}`,
+        suit,
+        rank,
+        faceUp: true,
+      });
+    }
+  }
+
+  const state: GameState = {
+    stock: [],
+    waste: [],
+    foundations,
+    tableau: [[], [], [], [], [], [], []],
+  };
+
+  const targetHeights = [1, 2, 3, 4, 5, 6, 7];
+  const targetStock = 24;
+  const reverseSteps: SolutionMove[] = [];
+  let recycleCount = 0;
+
+  const pick = <T>(items: T[]): T => items[Math.floor(rng() * items.length)];
+
+  while (true) {
+    const nonEmptyFoundations: number[] = [];
+    for (let f = 0; f < 4; f++) {
+      if (state.foundations[f].length > 0) nonEmptyFoundations.push(f);
+    }
+    if (nonEmptyFoundations.length === 0) break;
+
+    const incompleteCols: number[] = [];
+    let remainingTableau = 0;
+    for (let col = 0; col < 7; col++) {
+      const diff = targetHeights[col] - state.tableau[col].length;
+      if (diff > 0) {
+        incompleteCols.push(col);
+        remainingTableau += diff;
+      }
+    }
+
+    const remainingStock = targetStock - (state.stock.length + state.waste.length);
+    const canFoundationToTableau = incompleteCols.length > 0;
+    const canFoundationToWaste = remainingStock > 0;
+    const canWasteToStock = state.waste.length >= drawCount;
+    const canStockToWaste =
+      state.waste.length === 0 &&
+      state.stock.length > 0 &&
+      remainingStock > 0 &&
+      recycleCount < 3;
+
+    // Periodically reverse-draw waste -> stock in exact drawCount chunks
+    if (
+      canWasteToStock &&
+      (state.waste.length >= drawCount * 2 ||
+        (!canFoundationToTableau && !canFoundationToWaste) ||
+        rng() < 0.35)
+    ) {
+      for (let i = 0; i < drawCount; i++) {
+        const card = state.waste.pop()!;
+        card.faceUp = false;
+        state.stock.push(card);
+      }
+      reverseSteps.push({ type: 'draw' });
+      continue;
+    }
+
+    // Occasionally reverse-recycle stock -> waste to mix cards across stock passes
+    if (canStockToWaste && rng() < 0.12) {
+      while (state.stock.length > 0) {
+        const card = state.stock.pop()!;
+        card.faceUp = true;
+        state.waste.push(card);
+      }
+      reverseSteps.push({ type: 'draw' });
+      recycleCount++;
+      continue;
+    }
+
+    // Occasionally shift a solo King between tableau columns (reverse of King -> empty col)
+    if (canFoundationToTableau && rng() < 0.15) {
+      const soloKingCols: number[] = [];
+      for (let c = 0; c < 7; c++) {
+        if (state.tableau[c].length === 1 && state.tableau[c][0].rank === 13) {
+          soloKingCols.push(c);
+        }
+      }
+      if (soloKingCols.length > 0) {
+        const fromCol = pick(soloKingCols);
+        const destCandidates = incompleteCols.filter((c) => c !== fromCol);
+        if (destCandidates.length > 0) {
+          const toCol = pick(destCandidates);
+          const king = state.tableau[fromCol].pop()!;
+          if (state.tableau[toCol].length > 0) {
+            state.tableau[toCol][state.tableau[toCol].length - 1].faceUp = false;
+          }
+          king.faceUp = true;
+          state.tableau[toCol].push(king);
+          reverseSteps.push({
+            type: 'move',
+            from: { type: 'tableau', index: toCol },
+            to: { type: 'tableau', index: fromCol },
+          });
+          continue;
+        }
+      }
+    }
+
+    // Distribute remaining foundation cards proportionally between tableau and waste/stock
+    const totalRemaining = remainingTableau + remainingStock;
+    const chooseTableau =
+      canFoundationToTableau &&
+      (!canFoundationToWaste || rng() < remainingTableau / totalRemaining);
+
+    const fIndex = pick(nonEmptyFoundations);
+    const card = state.foundations[fIndex].pop()!;
+    card.faceUp = true;
+
+    if (chooseTableau) {
+      const col = pick(incompleteCols);
+      if (state.tableau[col].length > 0) {
+        state.tableau[col][state.tableau[col].length - 1].faceUp = false;
+      }
+      state.tableau[col].push(card);
+      reverseSteps.push({
+        type: 'move',
+        from: { type: 'tableau', index: col },
+        to: { type: 'foundation', index: fIndex },
+      });
+    } else {
+      state.waste.push(card);
+      reverseSteps.push({
+        type: 'move',
+        from: { type: 'waste' },
+        to: { type: 'foundation', index: fIndex },
+      });
+    }
+  }
+
+  // Drain any remaining waste cards into stock in exact drawCount chunks
+  while (state.waste.length > 0) {
+    const count = Math.min(drawCount, state.waste.length);
+    for (let i = 0; i < count; i++) {
+      const card = state.waste.pop()!;
+      card.faceUp = false;
+      state.stock.push(card);
+    }
+    reverseSteps.push({ type: 'draw' });
+  }
+
+  // Safety assertions for standard Klondike initial layout
+  const seenIds = new Set<string>();
+  for (let col = 0; col < 7; col++) {
+    if (state.tableau[col].length !== col + 1) {
+      throw new Error(`Invalid tableau column ${col} length: ${state.tableau[col].length}`);
+    }
+    for (let row = 0; row < state.tableau[col].length; row++) {
+      const c = state.tableau[col][row];
+      const expectedFaceUp = row === col;
+      if (c.faceUp !== expectedFaceUp) {
+        throw new Error(`Invalid faceUp state at tableau[${col}][${row}]`);
+      }
+      seenIds.add(c.id);
+    }
+  }
+  if (state.stock.length !== 24 || state.waste.length !== 0) {
+    throw new Error(`Invalid stock/waste lengths: ${state.stock.length}/${state.waste.length}`);
+  }
+  for (const c of state.stock) {
+    if (c.faceUp) {
+      throw new Error(`Stock card ${c.id} must be faceDown`);
+    }
+    seenIds.add(c.id);
+  }
+  if (seenIds.size !== 52) {
+    throw new Error(`Expected 52 unique cards, got ${seenIds.size}`);
+  }
+
+  return {
+    state,
+    solution: reverseSteps.reverse(),
+  };
+}
+
+export function dealWinnableGame(
+  drawCount: 1 | 3 = 3,
+  rng: () => number = Math.random
+): GameState {
+  return dealWinnableGameWithSolution(drawCount, rng).state;
+}
+
 /**
  * Draw up to `drawCount` (1 or 3) cards from stock to waste, or recycle waste back to stock if stock is empty.
  * Returns true if state changed.
@@ -234,4 +447,46 @@ export function findAutoMoveTarget(state: GameState, from: PileLocation): PileLo
 
 export function isGameWon(state: GameState): boolean {
   return state.foundations.every((pile) => pile.length === 13);
+}
+
+/**
+ * Returns true when auto-complete is eligible:
+ * - stock and waste are both empty
+ * - every card in all 7 tableau columns is face-up
+ * - at least one card remains in the tableau (game not yet won)
+ */
+export function canAutoComplete(state: GameState): boolean {
+  if (state.stock.length > 0 || state.waste.length > 0) return false;
+  if (isGameWon(state)) return false;
+  for (const col of state.tableau) {
+    for (const card of col) {
+      if (!card.faceUp) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Picks the lowest-rank playable tableau top card that can move to its foundation.
+ */
+export function nextAutoCompleteMove(state: GameState): AutoCompleteMove | null {
+  let best: AutoCompleteMove | null = null;
+
+  for (let col = 0; col < 7; col++) {
+    const pile = state.tableau[col];
+    if (pile.length === 0) continue;
+    const top = pile[pile.length - 1];
+    const fIndex = SUITS.indexOf(top.suit);
+    if (!canMoveToFoundation(state, top, fIndex)) continue;
+
+    if (!best || top.rank < best.card.rank) {
+      best = {
+        card: top,
+        from: { type: 'tableau', index: col },
+        to: { type: 'foundation', index: fIndex },
+      };
+    }
+  }
+
+  return best;
 }
