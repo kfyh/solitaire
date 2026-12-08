@@ -1,14 +1,16 @@
 import { Application, Container, FederatedPointerEvent, Graphics, Rectangle, Sprite, Text, TextStyle } from 'pixi.js';
 import {
+  canAutoComplete,
   canMoveToFoundation,
   canMoveToTableau,
-  dealGame,
+  dealWinnableGame,
   drawFromStock,
   findAutoMoveTarget,
   getCardTextureKey,
   getMovableCards,
   isGameWon,
   moveCards,
+  nextAutoCompleteMove,
 } from '../game/solitaire';
 import { Card, GameState, PileLocation, SUITS } from '../game/types';
 import { SkinManager } from '../skins/SkinManager';
@@ -16,10 +18,16 @@ import { SkinManager } from '../skins/SkinManager';
 interface LayoutMetrics {
   cardW: number;
   cardH: number;
+  topCardW: number;
+  topCardH: number;
   colGap: number;
+  topGap: number;
+  topPadding: number;
   boardLeft: number;
   topRowY: number;
   tableauY: number;
+  tableauRow2Y: number;
+  isTwoRow: boolean;
   wasteFanOffset: number;
   faceDownOffset: number;
   faceUpOffset: number;
@@ -73,14 +81,11 @@ export class SolitaireApp {
   private foundationSlotSprites: Sprite[] = [];
   private tableauSlotSprites: Sprite[] = [];
   private hamburgerButton!: Container;
-  private scrollTrack = new Graphics();
 
   private metrics!: LayoutMetrics;
   private drawCount: 1 | 3 = 3;
-  private boardScrollX = 0;
-  private maxScrollX = 0;
-  private pan: { startX: number; startScrollX: number } | null = null;
   private drag: DragContext | null = null;
+  private lastTouchTime: number = 0;
   private tweens: CardTween[] = [];
   private homeOpen = true;
   private menuOpen = false;
@@ -93,7 +98,7 @@ export class SolitaireApp {
   constructor(app: Application, skin: SkinManager) {
     this.app = app;
     this.skin = skin;
-    this.state = dealGame();
+    this.state = dealWinnableGame(this.drawCount);
 
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = this.app.screen;
@@ -108,9 +113,6 @@ export class SolitaireApp {
       this.winLayer
     );
 
-    this.bgLayer.eventMode = 'static';
-    this.bgLayer.on('pointerdown', this.onPanStart, this);
-
     this.computeLayout();
     this.skin.rasterizeForCardSize(
       this.metrics.cardW,
@@ -119,7 +121,6 @@ export class SolitaireApp {
     );
     this.createSlots();
     this.createHamburgerButton();
-    this.uiLayer.addChild(this.scrollTrack);
     this.createCardSprites();
     this.renderBoard();
     this.showHomeScreen();
@@ -278,7 +279,6 @@ export class SolitaireApp {
     this.winLayer.removeChildren();
     this.menuLayer.removeChildren();
     this.boardContainer.visible = false;
-    this.scrollTrack.visible = false;
     this.hamburgerButton.visible = false;
     this.buildHomeScreen();
   }
@@ -287,7 +287,6 @@ export class SolitaireApp {
     this.homeOpen = false;
     this.homeLayer.removeChildren();
     this.boardContainer.visible = true;
-    this.scrollTrack.visible = true;
     this.hamburgerButton.visible = true;
   }
 
@@ -550,59 +549,83 @@ export class SolitaireApp {
       )
     );
 
-    // Only use horizontal sliding when 7 columns would be too cramped (narrow phone portrait)
+    // Use two-row tableau layout when 7 columns would be too cramped (narrow phone portrait)
     const minComfortW = Math.min(landscapeCardW, 68);
-    const isSliding = fitCardW < minComfortW;
+    const isTwoRow = fitCardW < minComfortW;
 
-    const cardW = Math.max(44, isSliding ? landscapeCardW : fitCardW);
-    const cardH = Math.max(62, Math.floor(cardW / this.skin.cardAspectRatio));
+    this.boardContainer.x = 0;
+    const topRowY = Math.min(76, Math.max(62, Math.floor(h * 0.075)));
 
-    const sidePadding = isSliding ? 10 : fitPadding;
-    const colGap = isSliding ? 8 : fitGap;
-    const totalBoardW = cardW * 7 + colGap * 6;
-    const boardLeft = isSliding ? sidePadding : Math.floor((w - totalBoardW) / 2);
+    if (isTwoRow) {
+      const sidePadding = Math.max(10, Math.min(18, w * 0.03));
+      const colGap = Math.max(8, Math.min(14, w * 0.025));
+      const cardW = Math.max(
+        44,
+        Math.min(
+          MAX_CARD_W,
+          Math.floor((w - sidePadding * 2 - colGap * 3) / 4),
+          Math.floor(h * 0.16 * this.skin.cardAspectRatio)
+        )
+      );
+      const cardH = Math.max(62, Math.floor(cardW / this.skin.cardAspectRatio));
+      const boardLeft = Math.floor((w - (cardW * 4 + colGap * 3)) / 2);
 
-    this.maxScrollX = isSliding ? Math.max(0, totalBoardW + sidePadding * 2 - w) : 0;
-    this.boardScrollX = Math.max(0, Math.min(this.boardScrollX, this.maxScrollX));
-    this.boardContainer.x = -this.boardScrollX;
+      const topGap = Math.max(4, Math.min(8, Math.floor(w * 0.015)));
+      const topCardW = Math.max(
+        36,
+        Math.min(cardW, Math.floor((w - sidePadding * 2 - topGap * 6) / 6.55))
+      );
+      const topCardH = Math.max(50, Math.floor(topCardW / this.skin.cardAspectRatio));
 
-    // Space top row down cleanly below Safari's fullscreen close button and our hamburger menu
-    const topRowY = Math.min(76, Math.max(64, Math.floor(h * 0.075)));
-    const tableauY = topRowY + cardH + (isSliding ? 14 : Math.max(14, Math.floor(h * 0.03)));
+      const tableauY = topRowY + topCardH + Math.max(14, Math.floor(h * 0.02));
+      const rowHeight = Math.floor((h - tableauY - 14) / 2);
+      const tableauRow2Y = tableauY + rowHeight;
 
-    this.metrics = {
-      cardW,
-      cardH,
-      colGap,
-      boardLeft,
-      topRowY,
-      tableauY,
-      wasteFanOffset: Math.floor(cardW * 0.28),
-      faceDownOffset: Math.max(10, Math.floor(cardH * 0.11)),
-      faceUpOffset: Math.max(22, Math.floor(cardH * 0.25)),
-    };
+      this.metrics = {
+        cardW,
+        cardH,
+        topCardW,
+        topCardH,
+        colGap,
+        topGap,
+        topPadding: sidePadding,
+        boardLeft,
+        topRowY,
+        tableauY,
+        tableauRow2Y,
+        isTwoRow: true,
+        wasteFanOffset: Math.max(10, Math.floor(topCardW * 0.24)),
+        faceDownOffset: Math.max(9, Math.floor(cardH * 0.1)),
+        faceUpOffset: Math.max(20, Math.floor(cardH * 0.23)),
+      };
+    } else {
+      const cardW = Math.max(44, fitCardW);
+      const cardH = Math.max(62, Math.floor(cardW / this.skin.cardAspectRatio));
+      const totalBoardW = cardW * 7 + fitGap * 6;
+      const boardLeft = Math.floor((w - totalBoardW) / 2);
+      const tableauY = topRowY + cardH + Math.max(14, Math.floor(h * 0.03));
+
+      this.metrics = {
+        cardW,
+        cardH,
+        topCardW: cardW,
+        topCardH: cardH,
+        colGap: fitGap,
+        topGap: fitGap,
+        topPadding: fitPadding,
+        boardLeft,
+        topRowY,
+        tableauY,
+        tableauRow2Y: tableauY,
+        isTwoRow: false,
+        wasteFanOffset: Math.floor(cardW * 0.28),
+        faceDownOffset: Math.max(10, Math.floor(cardH * 0.11)),
+        faceUpOffset: Math.max(22, Math.floor(cardH * 0.25)),
+      };
+    }
 
     this.drawBackground(w, h);
     this.positionHamburgerButton();
-    this.drawScrollIndicator();
-  }
-
-  private drawScrollIndicator(): void {
-    this.scrollTrack.clear();
-    if (this.maxScrollX <= 0) return;
-
-    const w = this.app.screen.width;
-    const h = this.app.screen.height;
-    const trackW = Math.min(160, w * 0.45);
-    const trackX = Math.floor((w - trackW) / 2);
-    const trackY = h - 18;
-
-    this.scrollTrack.roundRect(trackX, trackY, trackW, 6, 3).fill({ color: 0x000000, alpha: 0.28 });
-
-    const totalW = w + this.maxScrollX;
-    const thumbW = Math.max(28, (w / totalW) * trackW);
-    const thumbX = trackX + (this.boardScrollX / this.maxScrollX) * (trackW - thumbW);
-    this.scrollTrack.roundRect(thumbX, trackY, thumbW, 6, 3).fill({ color: 0xd4a638, alpha: 0.85 });
   }
 
   private drawBackground(w: number, h: number): void {
@@ -619,25 +642,68 @@ export class SolitaireApp {
     return this.metrics.boardLeft + colIndex * (this.metrics.cardW + this.metrics.colGap);
   }
 
+  private foundationX(index: number): number {
+    if (!this.metrics.isTwoRow) return this.colX(index);
+    return this.metrics.topPadding + index * (this.metrics.topCardW + this.metrics.topGap);
+  }
+
+  private stockX(): number {
+    if (!this.metrics.isTwoRow) return this.colX(6);
+    return this.app.screen.width - this.metrics.topPadding - this.metrics.topCardW;
+  }
+
+  private wasteX(): number {
+    if (!this.metrics.isTwoRow) return this.colX(5);
+    return this.stockX() - this.metrics.topGap - this.metrics.topCardW;
+  }
+
+  private tableauX(col: number): number {
+    if (!this.metrics.isTwoRow) return this.colX(col);
+    if (col < 4) {
+      return this.metrics.boardLeft + col * (this.metrics.cardW + this.metrics.colGap);
+    }
+    const row2Left = Math.floor(
+      (this.app.screen.width - (this.metrics.cardW * 3 + this.metrics.colGap * 2)) / 2
+    );
+    return row2Left + (col - 4) * (this.metrics.cardW + this.metrics.colGap);
+  }
+
+  private tableauY(col: number): number {
+    if (!this.metrics.isTwoRow || col < 4) return this.metrics.tableauY;
+    return this.metrics.tableauRow2Y;
+  }
+
   private renderBoard(): void {
-    const { cardW, cardH, topRowY, tableauY, wasteFanOffset, faceDownOffset } = this.metrics;
+    const {
+      cardW,
+      cardH,
+      topCardW,
+      topCardH,
+      topRowY,
+      tableauY,
+      tableauRow2Y,
+      isTwoRow,
+      wasteFanOffset,
+      faceDownOffset,
+    } = this.metrics;
     const h = this.app.screen.height;
 
-    // Position slots: foundations on the left (0..3), stock on the far right (6)
-    this.stockSlotSprite.position.set(this.colX(6), topRowY);
-    this.stockSlotSprite.width = cardW;
-    this.stockSlotSprite.height = cardH;
+    // Position slots: foundations on the left (0..3), stock on the far right
+    const stockX = this.stockX();
+    this.stockSlotSprite.position.set(stockX, topRowY);
+    this.stockSlotSprite.width = topCardW;
+    this.stockSlotSprite.height = topCardH;
 
     for (let i = 0; i < 4; i++) {
       const slot = this.foundationSlotSprites[i];
-      slot.position.set(this.colX(i), topRowY);
-      slot.width = cardW;
-      slot.height = cardH;
+      slot.position.set(this.foundationX(i), topRowY);
+      slot.width = topCardW;
+      slot.height = topCardH;
     }
 
     for (let i = 0; i < 7; i++) {
       const slot = this.tableauSlotSprites[i];
-      slot.position.set(this.colX(i), tableauY);
+      slot.position.set(this.tableauX(i), this.tableauY(i));
       slot.width = cardW;
       slot.height = cardH;
     }
@@ -645,13 +711,12 @@ export class SolitaireApp {
     // Reorder cardLayer children cleanly according to pile z-order
     this.cardLayer.removeChildren();
 
-    // Stock cards (far right, col 6)
-    const stockX = this.colX(6);
+    // Stock cards (far right)
     this.state.stock.forEach((card, idx) => {
       const sprite = this.cardSprites.get(card.id)!;
       sprite.texture = this.skin.getTexture('back');
-      sprite.width = cardW;
-      sprite.height = cardH;
+      sprite.width = topCardW;
+      sprite.height = topCardH;
       // Subtle stack depth for visual polish
       const depth = Math.min(idx, 4) * 0.8;
       sprite.position.set(stockX - depth, topRowY - depth);
@@ -660,16 +725,16 @@ export class SolitaireApp {
       this.cardLayer.addChild(sprite);
     });
 
-    // Waste cards (col 5, fanning left into col 4 with top card closest to stock)
-    const wasteX = this.colX(5);
+    // Waste cards (fanning left from wasteX)
+    const wasteX = this.wasteX();
     const wasteLen = this.state.waste.length;
     const visibleStart = Math.max(0, wasteLen - this.drawCount);
     const visibleCount = Math.max(1, wasteLen - visibleStart);
     this.state.waste.forEach((card, idx) => {
       const sprite = this.cardSprites.get(card.id)!;
       sprite.texture = this.skin.getTexture(getCardTextureKey(card));
-      sprite.width = cardW;
-      sprite.height = cardH;
+      sprite.width = topCardW;
+      sprite.height = topCardH;
       const fanIndex = Math.max(0, idx - visibleStart);
       const offsetFromTop = visibleCount - 1 - fanIndex;
       sprite.position.set(wasteX - offsetFromTop * wasteFanOffset, topRowY);
@@ -681,12 +746,12 @@ export class SolitaireApp {
     // Foundation cards (left, cols 0..3)
     for (let i = 0; i < 4; i++) {
       const pile = this.state.foundations[i];
-      const fx = this.colX(i);
+      const fx = this.foundationX(i);
       pile.forEach((card, idx) => {
         const sprite = this.cardSprites.get(card.id)!;
         sprite.texture = this.skin.getTexture(getCardTextureKey(card));
-        sprite.width = cardW;
-        sprite.height = cardH;
+        sprite.width = topCardW;
+        sprite.height = topCardH;
         sprite.position.set(fx, topRowY);
         sprite.visible = idx >= pile.length - 2;
         sprite.cursor = idx === pile.length - 1 ? 'grab' : 'default';
@@ -697,7 +762,8 @@ export class SolitaireApp {
     // Tableau cards (adapt faceUpOffset if stack gets tall)
     for (let col = 0; col < 7; col++) {
       const pile = this.state.tableau[col];
-      const tx = this.colX(col);
+      const tx = this.tableauX(col);
+      const ty = this.tableauY(col);
 
       let faceDownCount = 0;
       let faceUpCount = 0;
@@ -706,7 +772,10 @@ export class SolitaireApp {
         else faceDownCount++;
       }
 
-      const maxStackH = Math.max(cardH, h - tableauY - (this.maxScrollX > 0 ? 34 : 14));
+      const maxStackH =
+        isTwoRow && col < 4
+          ? Math.max(cardH, tableauRow2Y - tableauY - 10)
+          : Math.max(cardH, h - ty - 14);
       const availableForOffsets = Math.max(0, maxStackH - cardH);
       let effectiveFaceUpOffset = this.metrics.faceUpOffset;
       const needed = faceDownCount * faceDownOffset + faceUpCount * effectiveFaceUpOffset;
@@ -717,7 +786,7 @@ export class SolitaireApp {
         );
       }
 
-      let curY = tableauY;
+      let curY = ty;
       pile.forEach((card) => {
         const sprite = this.cardSprites.get(card.id)!;
         sprite.texture = card.faceUp
@@ -758,19 +827,10 @@ export class SolitaireApp {
     return null;
   }
 
-  private onPanStart = (e: FederatedPointerEvent): void => {
-    if (this.won || this.menuOpen || this.drag || this.maxScrollX <= 0) return;
-    this.pan = { startX: e.global.x, startScrollX: this.boardScrollX };
-  };
-
-  private setBoardScroll(nextX: number): void {
-    this.boardScrollX = Math.max(0, Math.min(nextX, this.maxScrollX));
-    this.boardContainer.x = -this.boardScrollX;
-    this.drawScrollIndicator();
-  }
-
   private onCardPointerDown(e: FederatedPointerEvent, card: Card): void {
-    if (this.won || this.menuOpen || this.drag) return;
+    const now = Date.now();
+    if (this.won || this.menuOpen || this.drag || (now - this.lastTouchTime < 200)) return;
+    this.lastTouchTime = now;
     this.flushTweens();
 
     const loc = this.locateCard(card.id);
@@ -782,12 +842,9 @@ export class SolitaireApp {
     }
 
     const movable = getMovableCards(this.state, loc);
-    if (movable.length === 0) {
-      this.onPanStart(e);
-      return;
-    }
+    if (movable.length === 0) return;
 
-    const localX = e.global.x - this.boardContainer.x;
+    const localX = e.global.x;
     const localY = e.global.y;
     const sprites: Sprite[] = [];
     const offsets: { x: number; y: number }[] = [];
@@ -812,12 +869,6 @@ export class SolitaireApp {
   }
 
   private onPointerMove(e: FederatedPointerEvent): void {
-    if (this.pan) {
-      const dx = e.global.x - this.pan.startX;
-      this.setBoardScroll(this.pan.startScrollX - dx);
-      return;
-    }
-
     if (!this.drag) return;
     const { x, y } = e.global;
     this.drag.lastPointer = { x, y };
@@ -828,20 +879,14 @@ export class SolitaireApp {
       this.drag.moved = true;
     }
 
-    const localX = x - this.boardContainer.x;
     for (let i = 0; i < this.drag.sprites.length; i++) {
       const sp = this.drag.sprites[i];
       const off = this.drag.offsets[i];
-      sp.position.set(localX + off.x, y + off.y);
+      sp.position.set(x + off.x, y + off.y);
     }
   }
 
   private onPointerUp(): void {
-    if (this.pan) {
-      this.pan = null;
-      return;
-    }
-
     if (!this.drag) return;
     const drag = this.drag;
     this.drag = null;
@@ -884,6 +929,8 @@ export class SolitaireApp {
                       this.renderBoard();
                       if (isGameWon(this.state)) {
                         this.triggerWin();
+                      } else if (canAutoComplete(this.state)) {
+                        this.runAutoComplete();
                       }
                     }
                   : undefined,
@@ -908,6 +955,8 @@ export class SolitaireApp {
 
     if (moved && isGameWon(this.state)) {
       this.triggerWin();
+    } else if (moved && canAutoComplete(this.state)) {
+      this.runAutoComplete();
     }
   }
 
@@ -926,7 +975,7 @@ export class SolitaireApp {
         const slot = this.foundationSlotSprites[i];
         const area = this.intersectionArea(
           dragRect,
-          new Rectangle(slot.x, slot.y, this.metrics.cardW, this.metrics.cardH)
+          new Rectangle(slot.x, slot.y, this.metrics.topCardW, this.metrics.topCardH)
         );
         if (area > bestArea) {
           bestArea = area;
@@ -1027,10 +1076,61 @@ export class SolitaireApp {
     this.bouncingCards = [];
     this.winLayer.removeChildren();
     this.dragLayer.removeChildren();
-    this.state = dealGame();
+    this.state = dealWinnableGame(drawCount);
     this.createCardSprites();
     this.renderBoard();
     this.animateDeal();
+  }
+
+  private runAutoComplete(): void {
+    const moves: { sprite: Sprite; fromX: number; fromY: number; toX: number; toY: number }[] = [];
+
+    while (true) {
+      const move = nextAutoCompleteMove(this.state);
+      if (!move) break;
+      const sprite = this.cardSprites.get(move.card.id)!;
+      const fromX = sprite.x;
+      const fromY = sprite.y;
+      if (!moveCards(this.state, move.from, move.to)) break;
+      moves.push({
+        sprite,
+        fromX,
+        fromY,
+        toX: this.foundationX(move.to.index),
+        toY: this.metrics.topRowY,
+      });
+    }
+
+    if (moves.length === 0) return;
+
+    const stagger = 0.065;
+    const duration = 0.18;
+
+    moves.forEach((m, idx) => {
+      this.dragLayer.addChild(m.sprite);
+      m.sprite.position.set(m.fromX, m.fromY);
+      m.sprite.visible = true;
+      this.tweens.push({
+        sprite: m.sprite,
+        fromX: m.fromX,
+        fromY: m.fromY,
+        toX: m.toX,
+        toY: m.toY,
+        delay: idx * stagger,
+        elapsed: 0,
+        duration,
+        onComplete:
+          idx === moves.length - 1
+            ? () => {
+                for (const item of moves) {
+                  this.cardLayer.addChild(item.sprite);
+                }
+                this.renderBoard();
+                this.triggerWin();
+              }
+            : undefined,
+      });
+    });
   }
 
   private handleStockTap(): void {
@@ -1044,7 +1144,7 @@ export class SolitaireApp {
     const drawn = this.state.waste.slice(prevWasteLen);
     if (drawn.length === 0) return;
 
-    const stockX = this.colX(6);
+    const stockX = this.stockX();
     const stockY = this.metrics.topRowY;
     const stagger = 0.085;
     const duration = 0.15;
@@ -1080,7 +1180,7 @@ export class SolitaireApp {
   }
 
   private animateDeal(): void {
-    const stockX = this.colX(6);
+    const stockX = this.stockX();
     const stockY = this.metrics.topRowY;
 
     // Deal order: round-robin by row across the 7 columns (28 cards total)
@@ -1172,27 +1272,6 @@ export class SolitaireApp {
       }
     }
 
-    // Auto-pan horizontally when dragging a card near the screen edge in portrait sliding mode
-    if (this.drag && this.drag.moved && this.maxScrollX > 0) {
-      const edge = 44;
-      const panSpeed = 420 * dt;
-      const px = this.drag.lastPointer.x;
-      const prevScroll = this.boardScrollX;
-
-      if (px < edge) {
-        this.setBoardScroll(prevScroll - panSpeed);
-      } else if (px > w - edge) {
-        this.setBoardScroll(prevScroll + panSpeed);
-      }
-
-      const delta = this.boardScrollX - prevScroll;
-      if (delta !== 0) {
-        for (const sp of this.drag.sprites) {
-          sp.x += delta;
-        }
-      }
-    }
-
     if (!this.won) return;
 
     const h = this.app.screen.height;
@@ -1203,9 +1282,9 @@ export class SolitaireApp {
       const suit = SUITS[this.winSuitIndex];
       const tex = this.skin.getTexture(`${suit}_${this.winRankIndex}`);
       const sp = new Sprite(tex);
-      sp.width = this.metrics.cardW;
-      sp.height = this.metrics.cardH;
-      sp.position.set(this.colX(this.winSuitIndex), this.metrics.topRowY);
+      sp.width = this.metrics.topCardW;
+      sp.height = this.metrics.topCardH;
+      sp.position.set(this.foundationX(this.winSuitIndex), this.metrics.topRowY);
       this.winLayer.addChildAt(sp, 1);
 
       const dir = this.winSuitIndex < 2 ? -1 : 1;

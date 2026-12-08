@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canAutoComplete,
   canMoveToFoundation,
   canMoveToTableau,
   createDeck,
   dealGame,
+  dealWinnableGame,
+  dealWinnableGameWithSolution,
   drawFromStock,
   findAutoMoveTarget,
   isGameWon,
   moveCards,
+  nextAutoCompleteMove,
 } from './solitaire';
 import { GameState, SUITS } from './types';
 
@@ -180,5 +184,107 @@ describe('Solitaire Klondike (Draw 3)', () => {
       type: 'foundation',
       index: 0,
     });
+  });
+
+  it('deals guaranteed-winnable Draw-1 and Draw-3 games across multiple seeds', () => {
+    const makeRng = (seed: number) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0x100000000;
+      };
+    };
+
+    for (const drawCount of [1, 3] as const) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const directState = dealWinnableGame(drawCount, makeRng(seed));
+        expect(directState.stock.length).toBe(24);
+        expect(directState.waste.length).toBe(0);
+
+        const { state, solution } = dealWinnableGameWithSolution(drawCount, makeRng(seed));
+
+        // Verify valid Klondike initial layout and 52 unique cards
+        expect(state.stock.length).toBe(24);
+        expect(state.stock.every((c) => !c.faceUp)).toBe(true);
+        expect(state.waste.length).toBe(0);
+        expect(state.foundations.every((f) => f.length === 0)).toBe(true);
+
+        const seen = new Set<string>(state.stock.map((c) => c.id));
+        for (let col = 0; col < 7; col++) {
+          expect(state.tableau[col].length).toBe(col + 1);
+          for (let row = 0; row < col; row++) {
+            expect(state.tableau[col][row].faceUp).toBe(false);
+            seen.add(state.tableau[col][row].id);
+          }
+          expect(state.tableau[col][col].faceUp).toBe(true);
+          seen.add(state.tableau[col][col].id);
+        }
+        expect(seen.size).toBe(52);
+
+        // Replay recorded forward solution and verify every move is legal and wins the game
+        for (const step of solution) {
+          if (step.type === 'draw') {
+            expect(drawFromStock(state, drawCount)).toBe(true);
+          } else {
+            expect(moveCards(state, step.from, step.to)).toBe(true);
+          }
+        }
+        expect(isGameWon(state)).toBe(true);
+      }
+    }
+  });
+
+  it('evaluates canAutoComplete and picks lowest-rank moves in nextAutoCompleteMove', () => {
+    const state = emptyState();
+    // Put Aces..Jacks in foundations, Queens & Kings in tableau
+    for (let f = 0; f < 4; f++) {
+      const suit = SUITS[f];
+      for (let rank = 1; rank <= 11; rank++) {
+        state.foundations[f].push({ id: `${suit}_${rank}`, suit, rank, faceUp: true });
+      }
+    }
+    state.tableau[0] = [
+      { id: 'spades_13', suit: 'spades', rank: 13, faceUp: true },
+      { id: 'hearts_12', suit: 'hearts', rank: 12, faceUp: true },
+    ];
+    state.tableau[1] = [
+      { id: 'hearts_13', suit: 'hearts', rank: 13, faceUp: true },
+      { id: 'spades_12', suit: 'spades', rank: 12, faceUp: true },
+    ];
+    state.tableau[2] = [{ id: 'clubs_13', suit: 'clubs', rank: 13, faceUp: true }];
+    state.tableau[3] = [{ id: 'diamonds_13', suit: 'diamonds', rank: 13, faceUp: true }];
+    state.tableau[4] = [{ id: 'clubs_12', suit: 'clubs', rank: 12, faceUp: true }];
+    state.tableau[5] = [{ id: 'diamonds_12', suit: 'diamonds', rank: 12, faceUp: true }];
+
+    expect(canAutoComplete(state)).toBe(true);
+
+    // False when stock is non-empty
+    state.stock.push({ id: 'dummy_1', suit: 'spades', rank: 1, faceUp: false });
+    expect(canAutoComplete(state)).toBe(false);
+    state.stock.pop();
+
+    // False when waste is non-empty
+    state.waste.push({ id: 'dummy_2', suit: 'spades', rank: 1, faceUp: true });
+    expect(canAutoComplete(state)).toBe(false);
+    state.waste.pop();
+
+    // False when any tableau card is face-down
+    state.tableau[0][0].faceUp = false;
+    expect(canAutoComplete(state)).toBe(false);
+    state.tableau[0][0].faceUp = true;
+
+    // Next move should pick a rank-12 card before any rank-13 card
+    const firstMove = nextAutoCompleteMove(state);
+    expect(firstMove).not.toBeNull();
+    expect(firstMove!.card.rank).toBe(12);
+
+    // Completing all moves via nextAutoCompleteMove wins the game
+    while (canAutoComplete(state)) {
+      const m = nextAutoCompleteMove(state);
+      expect(m).not.toBeNull();
+      expect(moveCards(state, m!.from, m!.to)).toBe(true);
+    }
+    expect(isGameWon(state)).toBe(true);
+    expect(canAutoComplete(state)).toBe(false);
   });
 });
